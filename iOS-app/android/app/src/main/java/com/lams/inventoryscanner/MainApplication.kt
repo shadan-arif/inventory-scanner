@@ -1,4 +1,3 @@
-
 package com.lams.inventoryscanner
 
 import android.app.Application
@@ -22,20 +21,19 @@ class MainApplication : Application(), ReactApplication {
       context = applicationContext,
       packageList =
         PackageList(this).packages.apply {
-          // Add manually registered native packages here, if required.
+          // Packages that cannot be autolinked yet can be added manually here, for example:
+          // add(MyReactNativePackage())
         }
     )
   }
 
   override fun onCreate() {
     super.onCreate()
-
     DefaultNewArchitectureEntryPoint.releaseLevel = try {
       ReleaseLevel.valueOf(BuildConfig.REACT_NATIVE_RELEASE_LEVEL.uppercase())
     } catch (e: IllegalArgumentException) {
       ReleaseLevel.STABLE
     }
-
     loadReactNative(this)
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
   }

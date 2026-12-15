@@ -21,7 +21,11 @@
     },
 
     "android": {
-      "package": "com.lams.inventoryscanner"
+      "package": "com.lams.inventoryscanner",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#FFFFFF"
+      }
     },
 
     "plugins": [
