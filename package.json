@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -H 0.0.0.0 -p 9000",
+    "android": "next dev -H 0.0.0.0 -p 9000 --experimental-https --experimental-https-key cert/android-key.pem --experimental-https-cert cert/android-cert.pem",
     "local": "next dev -H 0.0.0.0 -p 9000 --experimental-https --experimental-https-key cert/key.pem --experimental-https-cert cert/cert.pem",
     "local2": "next dev -H 0.0.0.0 -p 9000 --experimental-https --experimental-https-key ./localhost+3-key.pem --experimental-https-cert ./localhost+3.pem",
     "netbird": "NODE_ENV=production node server.js",
