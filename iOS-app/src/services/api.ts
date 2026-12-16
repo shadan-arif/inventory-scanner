@@ -136,6 +136,8 @@ async function removeStoredUser() {
 
 export const api = axios.create({ baseURL: BASE_URL, timeout: 15000, withCredentials: true, headers: { "Content-Type": "application/json" } });
 api.interceptors.request.use(async (config) => {
+  // [TIMING LOG] Record request start time for latency diagnostics
+  (config as unknown as { _startTime?: number })._startTime = Date.now();
   if (Platform.OS !== "web") {
     const token = sessionToken ?? await readStoredToken();
     if (token) {
@@ -159,13 +161,27 @@ api.interceptors.request.use(async (config) => {
 
 api.interceptors.response.use(
   (response) => {
-    scannerLogger.info("API:Response", `${response.status} ${response.config.url}`, {
+    // [TIMING LOG] Compute client-side round-trip duration
+    const start = (response.config as unknown as { _startTime?: number })._startTime;
+    const durationMs = start ? Date.now() - start : null;
+    if (durationMs !== null) {
+      console.log(`[API:Timing] ${response.config.method?.toUpperCase()} ${response.config.url} -> ${response.status} (${durationMs} ms)`);
+    }
+    scannerLogger.info("API:Response", `${response.status} ${response.config.url}${durationMs !== null ? ` (${durationMs}ms)` : ""}`, {
+      durationMs,
       data: response.data
     });
     return response;
   },
   (error) => {
-    scannerLogger.error("API:Error", `${error.config?.url || "Request"} failed: ${error.message}`, {
+    // [TIMING LOG] Compute client-side duration on failure
+    const start = (error.config as unknown as { _startTime?: number } | undefined)?._startTime;
+    const durationMs = start ? Date.now() - start : null;
+    if (durationMs !== null) {
+      console.log(`[API:Timing] ${error.config?.method?.toUpperCase()} ${error.config?.url} -> ERROR (${durationMs} ms): ${error.message}`);
+    }
+    scannerLogger.error("API:Error", `${error.config?.url || "Request"} failed${durationMs !== null ? ` (${durationMs}ms)` : ""}: ${error.message}`, {
+      durationMs,
       status: error.response?.status,
       data: error.response?.data,
       url: error.config?.url
@@ -293,8 +309,29 @@ export async function getMargin() { return Number((await api.get("/api/wholesale
 export async function putMargin(margin: number) { return (await api.put("/api/wholesale/settings", { margin })).data; }
 export async function getSales(itemId: string): Promise<Sales> { return (await api.get("/api/buyer-sales", { params: { itemId } })).data.sales; }
 export async function saveItem(original: Item, item: Item) {
-  if (original.itemName !== item.itemName) await api.post("/api/updateName", [{ action: "U", itemId: item.itemId, name: item.itemName.trim(), receiptAlias: item.itemName.trim(), nonReturnable: true }]);
-  if (original.pricePL1 !== item.pricePL1 || original.lastCost !== item.lastCost) await api.post("/api/updatePriceV2", { zoneName: "Primary Zone", startDate: localDateTime(), itemId: item.itemId, price1: item.pricePL1, cost: item.lastCost || "0" });
+  // [TIMING LOG] Track total saveItem duration across parallel requests
+  const saveStart = Date.now();
+  const requests: Promise<unknown>[] = [];
+
+  if (original.itemName !== item.itemName) {
+    requests.push(
+      api.post("/api/updateName", [{ action: "U", itemId: item.itemId, name: item.itemName.trim(), receiptAlias: item.itemName.trim(), nonReturnable: true }])
+    );
+  }
+  if (original.pricePL1 !== item.pricePL1 || original.lastCost !== item.lastCost) {
+    requests.push(
+      api.post("/api/updatePriceV2", { zoneName: "Primary Zone", startDate: localDateTime(), itemId: item.itemId, price1: item.pricePL1, cost: item.lastCost || "0" })
+    );
+  }
+
+  await Promise.all(requests);
+  const saveDurationMs = Date.now() - saveStart;
+  console.log(`[API:Timing] saveItem(${item.itemId}) completed in ${saveDurationMs} ms (${requests.length} request(s))`);
+  scannerLogger.info("SaveItem:Timing", `saveItem(${item.itemId}) finished in ${saveDurationMs}ms`, {
+    itemId: item.itemId,
+    requestCount: requests.length,
+    durationMs: saveDurationMs
+  });
 }
 function localDateTime() { const d = new Date(); const p = (v: number) => String(v).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; }
 export async function employees() { return (await api.get("/api/admin/employees")).data.employees as Employee[]; }

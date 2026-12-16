@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
+import { catapultHttpsAgent } from "@/lib/catapultAgent";
 
 export async function POST(request: NextRequest) {
+  // [TIMING LOG] Track total route duration
+  const routeStart = Date.now();
   try {
     const body = await request.json();
 
@@ -22,21 +25,30 @@ export async function POST(request: NextRequest) {
     const parsedParams = headerParams ? new URLSearchParams(headerParams) : new URLSearchParams({ batch: "1" });
     parsedParams.set("apikey", apiKey);
 
+    // [TIMING LOG] Track upstream Catapult request duration
+    const catapultStart = Date.now();
     const response = await axios.post(
       `${baseUrl}/api/batch/itemMaintenance?${parsedParams.toString()}`,
-      body
+      body,
+      { httpsAgent: catapultHttpsAgent }
     );
+    // [TIMING LOG] Log Catapult + total server timing
+    const catapultMs = Date.now() - catapultStart;
+    const totalMs = Date.now() - routeStart;
+    console.log(`[Timing] POST /api/updateName -> ${response.status} | catapult: ${catapultMs}ms | total: ${totalMs}ms`);
 
     return NextResponse.json(response.data);
   } catch (error) {
+    // [TIMING LOG] Log server timing on error
+    const totalMs = Date.now() - routeStart;
     if (axios.isAxiosError(error)) {
-      console.error("Error updating item name:", error.response?.data || error.message);
+      console.error(`[Timing] POST /api/updateName FAILED (${totalMs}ms):`, error.response?.data || error.message);
       return NextResponse.json(
         { error: "Failed to update item name" },
         { status: error.response?.status || 500 }
       );
     }
-    console.error("Error updating item name:", (error as Error).message);
+    console.error(`[Timing] POST /api/updateName FAILED (${totalMs}ms):`, (error as Error).message);
     return NextResponse.json(
       { error: "Failed to update item name" },
       { status: 500 }

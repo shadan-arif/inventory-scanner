@@ -770,7 +770,8 @@ export function EditorScreen({
       await saveItem(original, item);
       setOriginal(item);
       setSuccess(true);
-      setTimeout(() => navigation.replace(scanner as any), 2500);
+      // Reduced from 2500ms to 800ms so returning to scanner feels snappier after save
+      setTimeout(() => navigation.replace(scanner as any), 800);
     } catch (e) {
       Alert.alert("Save failed", errorMessage(e));
     } finally {
